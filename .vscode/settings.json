@@ -1,4 +1,7 @@
 {
     "cmake.sourceDirectory": "/mnt/c/Users/zhaoh/Documents/GitHub/learningC/blink",
-    "C_Cpp.default.compilerPath": "/usr/bin/gcc"
+    "C_Cpp.default.compilerPath": "/usr/bin/gcc",
+    "idf.flashType": "UART",
+    "idf.currentSetup": "/home/zhaoh/.espressif/v6.1.1/esp-idf",
+    "idf.port": "/dev/ttyUSB0"
 }
