@@ -1,76 +1,116 @@
-#include "nvs_flash.h"   // saved-settings storage (Wi-Fi needs it)
-#include "esp_log.h"     // printing messages to the serial monitor
-#include "mqtt_client.h" // the MQTT library
-#include "wifi.h"        // our own Wi-Fi file
+#include <string.h>
 
-#define BROKER_URI "mqtt://192.168.0.116:1883"
-// HiveMQ's public broker uses unencrypted MQTT on port 1883.
-#define TOPIC "hello" // the channel name the message is sent to
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
 
-static const char *TAG = "hello_mqtt"; // label printed in front of our log messages
+#include "wifi.h"
 
-// The library calls this function whenever something happens with MQTT.
-// You never call it yourself. You hand it to the library in app_main().
-static void mqtt_event_handler(void *arg,             // extra data you registered (we passed NULL, so unused)
-                               esp_event_base_t base, // which family of event this is (unused)
-                               int32_t event_id,      // WHAT happened, e.g. MQTT_EVENT_CONNECTED
-                               void *event_data)      // pointer to a package of details about the event
+#ifndef WIFI_SSID
+#define WIFI_SSID "DOEGuest"
+#endif
+
+#ifndef WIFI_PASSWORD
+#define WIFI_PASSWORD "NYC$itevent"
+#endif
+
+#define WIFI_CONNECTED_BIT BIT0
+#define WIFI_FAIL_BIT      BIT1
+#define WIFI_MAX_RETRY     5
+
+static const char *TAG = "wifi";
+static EventGroupHandle_t wifi_event_group;
+static int retry_count;
+
+static void wifi_event_handler(void *arg,
+                               esp_event_base_t event_base,
+                               int32_t event_id,
+                               void *event_data)
 {
-    // Open the details package. For MQTT events it holds the client, topic, data, etc.
-    esp_mqtt_event_handle_t event = event_data;
-
-    if (event_id == MQTT_EVENT_CONNECTED) // true when the broker has accepted our connection
-    {
-        // ESP_LOGI(tag, text): print an info line to the serial monitor
-        //   tag  = label shown before the message
-        //   text = what to print
-        ESP_LOGI(TAG, "Connected to broker");
-
-        // esp_mqtt_client_publish(client, topic, data, len, qos, retain): send a message
-        //   event->client = which MQTT client sends it (-> means "look inside the package")
-        //   TOPIC         = the channel to send it to
-        //   "hello world" = the message text
-        //   0             = length; 0 means "count the characters for me"
-        //   1             = QoS: the broker must confirm it received the message
-        //                   (0 = send once, no check; 2 = exactly once)
-        //   0             = retain: 0 means the broker does not store the message
-        //                   for listeners who connect later; 1 means it keeps the last one
-        esp_mqtt_client_publish(event->client, TOPIC, "hello world", 0, 1, 0);
-        ESP_LOGI(TAG, "Sent: hello world");
+    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
+        esp_wifi_connect();
+    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t *event =
+            (wifi_event_sta_disconnected_t *)event_data;
+        if (retry_count < WIFI_MAX_RETRY) {
+            retry_count++;
+            ESP_LOGW(TAG, "Disconnected (reason %d). Retry %d/%d",
+                     event->reason, retry_count, WIFI_MAX_RETRY);
+            esp_wifi_connect();
+        } else {
+            xEventGroupSetBits(wifi_event_group, WIFI_FAIL_BIT);
+        }
+    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
+        ESP_LOGI(TAG, "Got IP: " IPSTR ", gateway: " IPSTR ", netmask: " IPSTR,
+                 IP2STR(&event->ip_info.ip),
+                 IP2STR(&event->ip_info.gw),
+                 IP2STR(&event->ip_info.netmask));
+        retry_count = 0;
+        xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
     }
 }
 
-void app_main(void) // the ESP32 starts running here
+bool wifi_init_sta(void)
 {
-    // nvs_flash_init(): set up the small saved-memory area that Wi-Fi uses. Takes no parameters.
-    // ESP_ERROR_CHECK(...): if the call inside fails, print the error and restart.
-    ESP_ERROR_CHECK(nvs_flash_init());
+    wifi_event_group = xEventGroupCreate();
 
-    // wifi_init_sta(): our function from wifi.c. No parameters.
-    // It connects to Wi-Fi and waits here until the ESP32 has an IP address.
-    wifi_init_sta();
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_sta();
 
-    // A struct is a form with named boxes. We fill in only the broker address;
-    // every box we skip gets a default value.
-    esp_mqtt_client_config_t cfg = {
-        .broker.address.uri = BROKER_URI,
+    wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&wifi_config));
+
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(
+        WIFI_EVENT,
+        ESP_EVENT_ANY_ID,
+        wifi_event_handler,
+        NULL,
+        NULL));
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(
+        IP_EVENT,
+        IP_EVENT_STA_GOT_IP,
+        wifi_event_handler,
+        NULL,
+        NULL));
+
+    wifi_config_t sta_config = {
+        .sta = {
+            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
+            .pmf_cfg = {
+                .capable = true,
+                .required = false,
+            },
+        },
     };
 
-    // esp_mqtt_client_init(config): create the MQTT client. It does NOT connect yet.
-    //   &cfg = the address of our filled-in form
-    // Returns a handle (a ticket number) that we pass to every other MQTT function.
-    esp_mqtt_client_handle_t client = esp_mqtt_client_init(&cfg);
+    strlcpy((char *)sta_config.sta.ssid, WIFI_SSID, sizeof(sta_config.sta.ssid));
+    strlcpy((char *)sta_config.sta.password, WIFI_PASSWORD, sizeof(sta_config.sta.password));
 
-    // esp_mqtt_client_register_event(client, event, handler, handler_arg):
-    // tell the library which function to call when something happens.
-    //   client             = our client from above
-    //   ESP_EVENT_ANY_ID   = listen for ALL MQTT events (or name one, e.g. MQTT_EVENT_CONNECTED)
-    //   mqtt_event_handler = the function to call (no parentheses: we hand over the function itself)
-    //   NULL               = no extra data to pass to the handler
-    esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_config));
+    ESP_ERROR_CHECK(esp_wifi_start());
 
-    // esp_mqtt_client_start(client): start connecting to the broker in the background.
-    // It returns right away. When the broker answers, the library calls mqtt_event_handler
-    // with MQTT_EVENT_CONNECTED, and that is when the message gets sent.
-    esp_mqtt_client_start(client);
+    EventBits_t bits = xEventGroupWaitBits(
+        wifi_event_group,
+        WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
+        pdFALSE,
+        pdFALSE,
+        portMAX_DELAY);
+
+    if (bits & WIFI_CONNECTED_BIT) {
+        ESP_LOGI(TAG, "Connected to SSID: %s", WIFI_SSID);
+    } else if (bits & WIFI_FAIL_BIT) {
+        ESP_LOGE(TAG, "Failed to connect to SSID: %s", WIFI_SSID);
+        return false;
+    } else {
+        ESP_LOGE(TAG, "Unexpected Wi-Fi event");
+        return false;
+    }
+
+    return true;
 }

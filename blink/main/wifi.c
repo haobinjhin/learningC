@@ -10,11 +10,11 @@
 #include "wifi.h"
 
 #ifndef WIFI_SSID
-#define WIFI_SSID "Zhao"
+#define WIFI_SSID "DOEGuest"
 #endif
 
 #ifndef WIFI_PASSWORD
-#define WIFI_PASSWORD "weng179936"
+#define WIFI_PASSWORD "NYC$itevent"
 #endif
 
 #define WIFI_CONNECTED_BIT BIT0
