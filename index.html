@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101714">
+  <title>Traffic light monitor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #101714;
+      color: #f0f5f1;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 50% -20%, rgba(56, 103, 75, .2), transparent 55%),
+        #101714;
+    }
+
+    main {
+      width: min(940px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 68px 0 56px;
+    }
+
+    .eyebrow {
+      margin: 0 0 12px;
+      color: #9db5a5;
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      letter-spacing: -.055em;
+      line-height: 1.05;
+    }
+
+    .intro {
+      margin: 14px 0 28px;
+      color: #aab8ae;
+      line-height: 1.6;
+    }
+
+    .connection {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid #29362e;
+      border-radius: 14px;
+      background: #151e19;
+    }
+
+    .connection label {
+      margin: 0 4px;
+      color: #c1cec5;
+      font-size: .85rem;
+      font-weight: 600;
+    }
+
+    input, button {
+      min-height: 42px;
+      border-radius: 9px;
+      font: inherit;
+    }
+
+    input {
+      flex: 1 1 250px;
+      min-width: 180px;
+      padding: 0 12px;
+      border: 1px solid #34443a;
+      outline: none;
+      background: #101714;
+      color: #f0f5f1;
+    }
+
+    input:focus { border-color: #83b390; }
+
+    button {
+      padding: 0 16px;
+      border: 0;
+      background: #b6d7bd;
+      color: #102017;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    button:hover { background: #c9e6cf; }
+    button:disabled { cursor: wait; opacity: .7; }
+
+    .connection-state {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      padding: 0 8px;
+      color: #aab8ae;
+      font-size: .84rem;
+      white-space: nowrap;
+    }
+
+    .connection-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #78827b;
+    }
+
+    .connection-dot.online {
+      background: #59d48a;
+      box-shadow: 0 0 12px rgba(89, 212, 138, .55);
+    }
+
+    .connection-dot.error { background: #ff7468; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 20px;
+    }
+
+    .card {
+      padding: 22px;
+      border: 1px solid #29362e;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #1a241e, #151c18);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, .14);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: -.02em;
+    }
+
+    .topic {
+      margin: 6px 0 0;
+      color: #87988d;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: .72rem;
+    }
+
+    .light-status {
+      padding: 6px 9px;
+      border: 1px solid #344138;
+      border-radius: 999px;
+      color: #aab8ae;
+      font-size: .7rem;
+      font-weight: 700;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .light-status.live {
+      border-color: rgba(89, 212, 138, .28);
+      color: #80e5a5;
+    }
+
+    .signal {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(18px, 5vw, 38px);
+      min-height: 188px;
+      margin: 20px 0 12px;
+      border: 1px solid #29342d;
+      border-radius: 14px;
+      background: #101512;
+    }
+
+    .lamp-wrap {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      color: #748078;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .lamp {
+      width: 54px;
+      height: 54px;
+      border: 1px solid rgba(255, 255, 255, .09);
+      border-radius: 50%;
+      background: #252b27;
+      transition: background .2s ease, box-shadow .2s ease, opacity .2s ease;
+    }
+
+    .lamp.red.on {
+      background: #ff554d;
+      box-shadow: 0 0 12px #ff554d, 0 0 32px rgba(255, 85, 77, .44);
+    }
+
+    .lamp.yellow.on {
+      background: #ffc74f;
+      box-shadow: 0 0 12px #ffc74f, 0 0 32px rgba(255, 199, 79, .4);
+    }
+
+    .lamp.green.on {
+      background: #4ed887;
+      box-shadow: 0 0 12px #4ed887, 0 0 32px rgba(78, 216, 135, .4);
+    }
+
+    .lamp-label.on { color: #eff5f0; }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: #87988d;
+      font-size: .8rem;
+    }
+
+    .current-state {
+      color: #e6eee8;
+      font-weight: 700;
+    }
+
+    .note {
+      margin: 18px 2px 0;
+      color: #829087;
+      font-size: .82rem;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 650px) {
+      main { padding-top: 42px; }
+      .cards { grid-template-columns: 1fr; }
+      .connection-state { margin-left: 4px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Live hardware status</p>
+    <h1>Traffic light monitor</h1>
+    <p class="intro">See which signal is lit on each of your two traffic lights, updated as soon as the device reports a change.</p>
+
+    <form class="connection" id="connection-form">
+      <label for="broker-url">MQTT WebSocket</label>
+      <input id="broker-url" name="broker-url" type="url" value="ws://192.168.0.116:9001" spellcheck="false" autocomplete="url" required>
+      <button id="connect-button" type="submit">Connect</button>
+      <div class="connection-state" role="status" aria-live="polite">
+        <span class="connection-dot" id="connection-dot"></span>
+        <span id="connection-label">Not connected</span>
+      </div>
+    </form>
+
+    <section class="cards" aria-label="Traffic light status">
+      <article class="card" data-light="light1">
+        <div class="card-header">
+          <div>
+            <h2>Traffic light 1</h2>
+            <p class="topic">trafficlights/light1/state</p>
+          </div>
+          <span class="light-status" data-status>Waiting</span>
+        </div>
+        <div class="signal" role="img" aria-label="Traffic light 1: waiting for status">
+          <div class="lamp-wrap"><span class="lamp red" data-color="RED"></span><span class="lamp-label">Red</span></div>
+          <div class="lamp-wrap"><span class="lamp yellow" data-color="YELLOW"></span><span class="lamp-label">Yellow</span></div>
+          <div class="lamp-wrap"><span class="lamp green" data-color="GREEN"></span><span class="lamp-label">Green</span></div>
+        </div>
+        <div class="card-footer">
+          <span>Currently lit</span>
+          <span class="current-state" data-current>Waiting for device</span>
+        </div>
+      </article>
+
+      <article class="card" data-light="light2">
+        <div class="card-header">
+          <div>
+            <h2>Traffic light 2</h2>
+            <p class="topic">trafficlights/light2/state</p>
+          </div>
+          <span class="light-status" data-status>Waiting</span>
+        </div>
+        <div class="signal" role="img" aria-label="Traffic light 2: waiting for status">
+          <div class="lamp-wrap"><span class="lamp red" data-color="RED"></span><span class="lamp-label">Red</span></div>
+          <div class="lamp-wrap"><span class="lamp yellow" data-color="YELLOW"></span><span class="lamp-label">Yellow</span></div>
+          <div class="lamp-wrap"><span class="lamp green" data-color="GREEN"></span><span class="lamp-label">Green</span></div>
+        </div>
+        <div class="card-footer">
+          <span>Currently lit</span>
+          <span class="current-state" data-current>Waiting for device</span>
+        </div>
+      </article>
+    </section>
+
+    <p class="note">Connect to the MQTT broker’s WebSocket endpoint (not its regular MQTT port). The device publishes retained status to each card’s topic; when disconnected, the last reported state remains visible.</p>
+  </main>
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script>
+    const form = document.querySelector("#connection-form");
+    const brokerInput = document.querySelector("#broker-url");
+    const connectButton = document.querySelector("#connect-button");
+    const connectionDot = document.querySelector("#connection-dot");
+    const connectionLabel = document.querySelector("#connection-label");
+    const topics = [
+      "trafficlights/light1/state",
+      "trafficlights/light2/state"
+    ];
+    let client;
+
+    function setConnectionState(label, kind) {
+      connectionLabel.textContent = label;
+      connectionDot.className = "connection-dot" + (kind ? " " + kind : "");
+    }
+
+    function setLightState(topic, message) {
+      const state = message.toString().trim().toUpperCase();
+      if (!["RED", "YELLOW", "GREEN"].includes(state)) return;
+
+      const lightName = topic.split("/")[1];
+      const card = document.querySelector('[data-light="' + lightName + '"]');
+      if (!card) return;
+
+      card.querySelectorAll(".lamp").forEach((lamp) => {
+        const isLit = lamp.dataset.color === state;
+        lamp.classList.toggle("on", isLit);
+        lamp.nextElementSibling.classList.toggle("on", isLit);
+      });
+      card.querySelector("[data-current]").textContent =
+        state.charAt(0) + state.slice(1).toLowerCase();
+      card.querySelector("[data-status]").textContent = "Live";
+      card.querySelector("[data-status]").classList.add("live");
+      card.querySelector(".signal").setAttribute(
+        "aria-label",
+        "Traffic light " + (lightName === "light1" ? "1" : "2") + ": " +
+          state.toLowerCase() + " light is on"
+      );
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!window.mqtt) {
+        setConnectionState("MQTT library failed to load", "error");
+        return;
+      }
+
+      if (client) client.end(true);
+      connectButton.disabled = true;
+      setConnectionState("Connecting…", "");
+
+      try {
+        client = mqtt.connect(brokerInput.value.trim(), {
+          clean: true,
+          connectTimeout: 8000,
+          reconnectPeriod: 3000,
+          clientId: "traffic-monitor-" + Math.random().toString(16).slice(2, 10)
+        });
+      } catch (error) {
+        connectButton.disabled = false;
+        setConnectionState("Invalid broker URL", "error");
+        return;
+      }
+
+      client.on("connect", () => {
+        setConnectionState("Connected · subscribing", "online");
+        client.subscribe(topics, { qos: 1 }, (error) => {
+          connectButton.disabled = false;
+          if (error) {
+            setConnectionState("Subscription failed", "error");
+          } else {
+            setConnectionState("Live · listening", "online");
+          }
+        });
+      });
+
+      client.on("message", setLightState);
+      client.on("reconnect", () => setConnectionState("Reconnecting…", ""));
+      client.on("offline", () => setConnectionState("Offline · retrying", "error"));
+      client.on("close", () => {
+        connectButton.disabled = false;
+        setConnectionState("Disconnected", "");
+      });
+      client.on("error", () => {
+        connectButton.disabled = false;
+        setConnectionState("Connection error · check broker URL", "error");
+      });
+    });
+  </script>
+</body>
+</html>
