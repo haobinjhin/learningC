@@ -1,116 +1,158 @@
-#include <string.h>
-
+#include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_log.h"
-#include "esp_netif.h"
-#include "esp_wifi.h"
-#include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "mqtt_client.h"
+#include "nvs_flash.h"
 #include "wifi.h"
 
-#ifndef WIFI_SSID
-#define WIFI_SSID "DOEGuest"
-#endif
+#define TRAFFIC_LIGHT_COUNT 2
+#define RED_SECONDS 3
+#define GREEN_SECONDS 3
+#define YELLOW_SECONDS 1
+#define MQTT_CONNECTED_BIT BIT0
+#define MQTT_BROKER_URI "mqtt://192.168.0.116:1883"
 
-#ifndef WIFI_PASSWORD
-#define WIFI_PASSWORD "NYC$itevent"
-#endif
+static const char *TAG = "trafficlight";
+static EventGroupHandle_t mqtt_event_group;
+static esp_mqtt_client_handle_t mqtt_client;
 
-#define WIFI_CONNECTED_BIT BIT0
-#define WIFI_FAIL_BIT      BIT1
-#define WIFI_MAX_RETRY     5
+typedef enum {
+    RED,
+    GREEN,
+    YELLOW
+} traffic_light_state_t;
 
-static const char *TAG = "wifi";
-static EventGroupHandle_t wifi_event_group;
-static int retry_count;
+typedef struct {
+    gpio_num_t red;
+    gpio_num_t yellow;
+    gpio_num_t green;
+    const char *mqtt_topic;
+} traffic_light_t;
 
-static void wifi_event_handler(void *arg,
-                               esp_event_base_t event_base,
-                               int32_t event_id,
-                               void *event_data)
+static traffic_light_t lights[TRAFFIC_LIGHT_COUNT] = {
+    {
+        .red = GPIO_NUM_26,
+        .yellow = GPIO_NUM_27,
+        .green = GPIO_NUM_14,
+        .mqtt_topic = "trafficlights/light1/state",
+    },
+    {
+        .red = GPIO_NUM_32,
+        .yellow = GPIO_NUM_33,
+        .green = GPIO_NUM_25,
+        .mqtt_topic = "trafficlights/light2/state",
+    },
+};
+
+static const char *state_name(traffic_light_state_t state)
 {
-    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
-    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-        wifi_event_sta_disconnected_t *event =
-            (wifi_event_sta_disconnected_t *)event_data;
-        if (retry_count < WIFI_MAX_RETRY) {
-            retry_count++;
-            ESP_LOGW(TAG, "Disconnected (reason %d). Retry %d/%d",
-                     event->reason, retry_count, WIFI_MAX_RETRY);
-            esp_wifi_connect();
-        } else {
-            xEventGroupSetBits(wifi_event_group, WIFI_FAIL_BIT);
+    switch (state) {
+    case RED:
+        return "RED";
+    case GREEN:
+        return "GREEN";
+    case YELLOW:
+        return "YELLOW";
+    }
+
+    return "UNKNOWN";
+}
+
+static void set_all_lights(traffic_light_state_t state)
+{
+    for (size_t i = 0; i < TRAFFIC_LIGHT_COUNT; i++) {
+        gpio_set_level(lights[i].red, state == RED);
+        gpio_set_level(lights[i].yellow, state == YELLOW);
+        gpio_set_level(lights[i].green, state == GREEN);
+
+        if (xEventGroupGetBits(mqtt_event_group) & MQTT_CONNECTED_BIT) {
+            int message_id = esp_mqtt_client_publish(
+                mqtt_client, lights[i].mqtt_topic, state_name(state), 0, 1, 1);
+            if (message_id < 0) {
+                ESP_LOGW(TAG, "Failed to publish state for %s",
+                         lights[i].mqtt_topic);
+            }
         }
-    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
-        ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-        ESP_LOGI(TAG, "Got IP: " IPSTR ", gateway: " IPSTR ", netmask: " IPSTR,
-                 IP2STR(&event->ip_info.ip),
-                 IP2STR(&event->ip_info.gw),
-                 IP2STR(&event->ip_info.netmask));
-        retry_count = 0;
-        xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
     }
 }
 
-bool wifi_init_sta(void)
+static void mqtt_event_handler(void *arg, esp_event_base_t event_base,
+                               int32_t event_id, void *event_data)
 {
-    wifi_event_group = xEventGroupCreate();
+    (void)arg;
+    (void)event_base;
+    (void)event_data;
 
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    if (event_id == MQTT_EVENT_CONNECTED) {
+        ESP_LOGI(TAG, "Connected to MQTT broker");
+        xEventGroupSetBits(mqtt_event_group, MQTT_CONNECTED_BIT);
+    } else if (event_id == MQTT_EVENT_DISCONNECTED) {
+        ESP_LOGW(TAG, "Disconnected from MQTT broker");
+        xEventGroupClearBits(mqtt_event_group, MQTT_CONNECTED_BIT);
+    }
+}
 
-    wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&wifi_config));
+static void traffic_light_task(void *arg)
+{
+    (void)arg;
 
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(
-        WIFI_EVENT,
-        ESP_EVENT_ANY_ID,
-        wifi_event_handler,
-        NULL,
-        NULL));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(
-        IP_EVENT,
-        IP_EVENT_STA_GOT_IP,
-        wifi_event_handler,
-        NULL,
-        NULL));
+    for (;;) {
+        set_all_lights(RED);
+        vTaskDelay(pdMS_TO_TICKS(RED_SECONDS * 1000));
 
-    wifi_config_t sta_config = {
-        .sta = {
-            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
-            .pmf_cfg = {
-                .capable = true,
-                .required = false,
-            },
-        },
+        set_all_lights(GREEN);
+        vTaskDelay(pdMS_TO_TICKS(GREEN_SECONDS * 1000));
+
+        set_all_lights(YELLOW);
+        vTaskDelay(pdMS_TO_TICKS(YELLOW_SECONDS * 1000));
+    }
+}
+
+static void mqtt_app_start(void)
+{
+    esp_mqtt_client_config_t mqtt_config = {
+        .broker.address.uri = MQTT_BROKER_URI,
     };
 
-    strlcpy((char *)sta_config.sta.ssid, WIFI_SSID, sizeof(sta_config.sta.ssid));
-    strlcpy((char *)sta_config.sta.password, WIFI_PASSWORD, sizeof(sta_config.sta.password));
+    mqtt_client = esp_mqtt_client_init(&mqtt_config);
+    ESP_ERROR_CHECK(mqtt_client == NULL ? ESP_ERR_NO_MEM : ESP_OK);
+    ESP_ERROR_CHECK(esp_mqtt_client_register_event(
+        mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_mqtt_client_start(mqtt_client));
+}
 
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_config));
-    ESP_ERROR_CHECK(esp_wifi_start());
+void app_main(void)
+{
+    mqtt_event_group = xEventGroupCreate();
+    ESP_ERROR_CHECK(mqtt_event_group == NULL ? ESP_ERR_NO_MEM : ESP_OK);
 
-    EventBits_t bits = xEventGroupWaitBits(
-        wifi_event_group,
-        WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
-        pdFALSE,
-        pdFALSE,
-        portMAX_DELAY);
-
-    if (bits & WIFI_CONNECTED_BIT) {
-        ESP_LOGI(TAG, "Connected to SSID: %s", WIFI_SSID);
-    } else if (bits & WIFI_FAIL_BIT) {
-        ESP_LOGE(TAG, "Failed to connect to SSID: %s", WIFI_SSID);
-        return false;
-    } else {
-        ESP_LOGE(TAG, "Unexpected Wi-Fi event");
-        return false;
+    for (size_t i = 0; i < TRAFFIC_LIGHT_COUNT; i++) {
+        const traffic_light_t *light = &lights[i];
+        gpio_reset_pin(light->red);
+        gpio_reset_pin(light->yellow);
+        gpio_reset_pin(light->green);
+        gpio_set_direction(light->red, GPIO_MODE_OUTPUT);
+        gpio_set_direction(light->yellow, GPIO_MODE_OUTPUT);
+        gpio_set_direction(light->green, GPIO_MODE_OUTPUT);
+        gpio_set_level(light->red, 1);
+        gpio_set_level(light->yellow, 0);
+        gpio_set_level(light->green, 0);
     }
 
-    return true;
+    ESP_LOGI(TAG, "Traffic light controller started");
+
+    BaseType_t task_created = xTaskCreate(
+        traffic_light_task, "traffic_lights", 3072, NULL, 5, NULL);
+    ESP_ERROR_CHECK(task_created == pdPASS ? ESP_OK : ESP_FAIL);
+
+    ESP_ERROR_CHECK(nvs_flash_init());
+    if (!wifi_init_sta()) {
+        ESP_LOGE(TAG, "Wi-Fi initialization failed");
+        return;
+    }
+
+    mqtt_app_start();
 }
