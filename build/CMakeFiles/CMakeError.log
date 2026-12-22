@@ -1,0 +1,49 @@
+Detecting C compiler ABI info failed to compile with the following output:
+Change Dir: /mnt/c/Users/zhaoh/Documents/GitHub/learningC/build/CMakeFiles/CMakeTmp
+
+Run Build Command(s):/usr/bin/ninja cmTC_2de03 && [1/2] Building C object CMakeFiles/cmTC_2de03.dir/CMakeCCompilerABI.c.o
+FAILED: CMakeFiles/cmTC_2de03.dir/CMakeCCompilerABI.c.o 
+/mnt/c/msys64/ucrt64/bin/gcc.exe   -v -o CMakeFiles/cmTC_2de03.dir/CMakeCCompilerABI.c.o -c /usr/share/cmake-3.22/Modules/CMakeCCompilerABI.c
+Using built-in specs.
+COLLECT_GCC=gcc.exe
+Target: x86_64-w64-mingw32
+Configured with: ../gcc-16.2.0/configure --prefix=/ucrt64 --with-sysroot=/ucrt64 --with-build-sysroot=D:/M/msys64/ucrt64 --with-local-prefix=/local --with-native-system-header-dir=/include --libexecdir=/ucrt64/lib --enable-bootstrap --enable-checking=release --with-arch=nocona --with-tune=generic --enable-mingw-wildcard --enable-languages=c,c++,ada,fortran,lto,objc,obj-c++,jit --enable-threads=posix --enable-tls --enable-fully-dynamic-string --enable-libstdcxx-time --disable-libstdcxx-pch --enable-libgomp --disable-libssp --disable-multilib --disable-rpath --disable-win32-registry --disable-nls --disable-werror --disable-symvers --with-system-zlib --with-isl --with-pkgversion='Rev7, Built by MSYS2 project' --with-bugurl=https://github.com/msys2/MINGW-packages/issues --disable-libstdcxx-debug --enable-plugin
+Thread model: posix
+Supported LTO compression algorithms: zlib zstd
+gcc version 16.2.0 (Rev7, Built by MSYS2 project) 
+COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_2de03.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=nocona' '-dumpdir' 'CMakeFiles/cmTC_2de03.dir/'
+ C:/msys64/ucrt64/bin/../lib/gcc/x86_64-w64-mingw32/16.2.0/cc1.exe -quiet -v -iprefix C:/msys64/ucrt64/bin/../lib/gcc/x86_64-w64-mingw32/16.2.0/ -isysroot C:/msys64/ucrt64/bin/../../ucrt64 -D_REENTRANT /usr/share/cmake-3.22/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_2de03.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mtune=generic -march=nocona -version -o C:\Users\zhaoh\AppData\Local\Temp\ccICImjB.s
+GNU C23 (Rev7, Built by MSYS2 project) version 16.2.0 (x86_64-w64-mingw32)
+	compiled by GNU C version 16.2.0, GMP version 6.3.0, MPFR version 4.2.2, MPC version 1.4.1, isl version isl-0.28-GMP
+
+GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072
+ignoring nonexistent directory "C:/msys64/ucrt64/bin/../lib/gcc/x86_64-w64-mingw32/16.2.0/../../../../x86_64-w64-mingw32/include"
+ignoring duplicate directory "C:/msys64/ucrt64/lib/gcc/../../lib/gcc/x86_64-w64-mingw32/16.2.0/include"
+ignoring nonexistent directory "C:/msys64/ucrt64/bin/../../ucrt64/local/include"
+ignoring duplicate directory "C:/msys64/ucrt64/lib/gcc/../../lib/gcc/x86_64-w64-mingw32/16.2.0/include-fixed"
+ignoring nonexistent directory "C:/msys64/ucrt64/lib/gcc/../../lib/gcc/x86_64-w64-mingw32/16.2.0/../../../../x86_64-w64-mingw32/include"
+#include "..." search starts here:
+#include <...> search starts here:
+ C:/msys64/ucrt64/bin/../lib/gcc/x86_64-w64-mingw32/16.2.0/include
+ C:/msys64/ucrt64/bin/../lib/gcc/x86_64-w64-mingw32/16.2.0/include-fixed
+ C:/msys64/ucrt64/bin/../../ucrt64/include
+End of search list.
+cc1.exe: fatal error: /usr/share/cmake-3.22/Modules/CMakeCCompilerABI.c: No such file or directory
+compilation terminated.
+ninja: build stopped: subcommand failed.
+
+
+
+
+Determining if the C compiler works failed with the following output:
+Change Dir: /mnt/c/Users/zhaoh/Documents/GitHub/learningC/build/CMakeFiles/CMakeTmp
+
+Run Build Command(s):/usr/bin/ninja cmTC_112a0 && [1/2] Building C object CMakeFiles/cmTC_112a0.dir/testCCompiler.c.o
+FAILED: CMakeFiles/cmTC_112a0.dir/testCCompiler.c.o 
+/mnt/c/msys64/ucrt64/bin/gcc.exe    -o CMakeFiles/cmTC_112a0.dir/testCCompiler.c.o -c /mnt/c/Users/zhaoh/Documents/GitHub/learningC/build/CMakeFiles/CMakeTmp/testCCompiler.c
+cc1.exe: fatal error: /mnt/c/Users/zhaoh/Documents/GitHub/learningC/build/CMakeFiles/CMakeTmp/testCCompiler.c: No such file or directory
+compilation terminated.
+ninja: build stopped: subcommand failed.
+
+
+

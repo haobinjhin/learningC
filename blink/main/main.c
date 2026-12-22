@@ -13,7 +13,9 @@
 #define GREEN_SECONDS 3
 #define YELLOW_SECONDS 1
 #define MQTT_CONNECTED_BIT BIT0
-#define MQTT_BROKER_URI "mqtt://192.168.0.116:1883"
+#define TRAFFIC_MQTT_BROKER_URI "mqtt://192.168.0.116:1883"
+#define TRAFFIC_MQTT_BROKER_USERNAME ""
+#define TRAFFIC_MQTT_BROKER_PASSWORD ""
 
 static const char *TAG = "trafficlight";
 static EventGroupHandle_t mqtt_event_group;
@@ -84,7 +86,6 @@ static void mqtt_event_handler(void *arg, esp_event_base_t event_base,
 {
     (void)arg;
     (void)event_base;
-    (void)event_data;
 
     if (event_id == MQTT_EVENT_CONNECTED) {
         ESP_LOGI(TAG, "Connected to MQTT broker");
@@ -92,6 +93,19 @@ static void mqtt_event_handler(void *arg, esp_event_base_t event_base,
     } else if (event_id == MQTT_EVENT_DISCONNECTED) {
         ESP_LOGW(TAG, "Disconnected from MQTT broker");
         xEventGroupClearBits(mqtt_event_group, MQTT_CONNECTED_BIT);
+    } else if (event_id == MQTT_EVENT_ERROR) {
+        esp_mqtt_event_handle_t event = event_data;
+        if (event->error_handle != NULL) {
+            ESP_LOGE(TAG,
+                     "MQTT connection error (type=%d, broker_return=%d, "
+                     "tls_error=%s, socket_errno=%d)",
+                     event->error_handle->error_type,
+                     event->error_handle->connect_return_code,
+                     esp_err_to_name(event->error_handle->esp_tls_last_esp_err),
+                     event->error_handle->esp_transport_sock_errno);
+        } else {
+            ESP_LOGE(TAG, "MQTT connection error without error details");
+        }
     }
 }
 
@@ -114,9 +128,19 @@ static void traffic_light_task(void *arg)
 static void mqtt_app_start(void)
 {
     esp_mqtt_client_config_t mqtt_config = {
-        .broker.address.uri = MQTT_BROKER_URI,
+        .broker.address.uri = TRAFFIC_MQTT_BROKER_URI,
+        .credentials.username =
+            TRAFFIC_MQTT_BROKER_USERNAME[0] == '\0'
+                ? NULL
+                : TRAFFIC_MQTT_BROKER_USERNAME,
+        .credentials.authentication.password =
+            TRAFFIC_MQTT_BROKER_PASSWORD[0] == '\0'
+                ? NULL
+                : TRAFFIC_MQTT_BROKER_PASSWORD,
     };
 
+    ESP_LOGI(TAG, "Starting MQTT client for %s",
+             TRAFFIC_MQTT_BROKER_URI);
     mqtt_client = esp_mqtt_client_init(&mqtt_config);
     ESP_ERROR_CHECK(mqtt_client == NULL ? ESP_ERR_NO_MEM : ESP_OK);
     ESP_ERROR_CHECK(esp_mqtt_client_register_event(
@@ -150,9 +174,11 @@ void app_main(void)
 
     ESP_ERROR_CHECK(nvs_flash_init());
     if (!wifi_init_sta()) {
-        ESP_LOGE(TAG, "Wi-Fi initialization failed");
-        return;
-    }
+    ESP_LOGE(TAG, "Wi-Fi connection failed. MQTT will not start.");
+    return;
+}
+
+    ESP_LOGI(TAG, "Wi-Fi connected. Starting MQTT...");
 
     mqtt_app_start();
 }

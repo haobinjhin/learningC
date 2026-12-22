@@ -1,5 +1,5 @@
 #include <string.h>
-
+#include <stdlib.h>
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -11,7 +11,7 @@
 
 #ifndef WIFI_SSID
 /* #define WIFI_SSID "DOEGuest" */
-#define WIFI_SSID "Zhao"
+#define WIFI_SSID "Zhao-2.4G"
 #endif
 
 #ifndef WIFI_PASSWORD
@@ -32,28 +32,79 @@ static void wifi_event_handler(void *arg,
                                int32_t event_id,
                                void *event_data)
 {
-    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
+    if (event_base == WIFI_EVENT &&
+        event_id == WIFI_EVENT_STA_START) {
+
+        ESP_LOGI(TAG, "Connecting to Wi-Fi: %s", WIFI_SSID);
         esp_wifi_connect();
-    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+
+    } else if (event_base == WIFI_EVENT &&
+               event_id == WIFI_EVENT_STA_DISCONNECTED) {
+
         wifi_event_sta_disconnected_t *event =
             (wifi_event_sta_disconnected_t *)event_data;
+
+        ESP_LOGW(TAG, "Wi-Fi disconnected. Reason: %d",
+                 event->reason);
+
         if (retry_count < WIFI_MAX_RETRY) {
             retry_count++;
-            ESP_LOGW(TAG, "Disconnected (reason %d). Retry %d/%d",
-                     event->reason, retry_count, WIFI_MAX_RETRY);
+
+            ESP_LOGW(TAG, "Retrying connection %d/%d",
+                     retry_count, WIFI_MAX_RETRY);
+
             esp_wifi_connect();
         } else {
             xEventGroupSetBits(wifi_event_group, WIFI_FAIL_BIT);
         }
-    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
-        ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-        ESP_LOGI(TAG, "Got IP: " IPSTR ", gateway: " IPSTR ", netmask: " IPSTR,
-                 IP2STR(&event->ip_info.ip),
-                 IP2STR(&event->ip_info.gw),
-                 IP2STR(&event->ip_info.netmask));
+
+    } else if (event_base == IP_EVENT &&
+               event_id == IP_EVENT_STA_GOT_IP) {
+
+        ip_event_got_ip_t *event =
+            (ip_event_got_ip_t *)event_data;
+
+        ESP_LOGI(TAG, "Got IP: " IPSTR,
+                 IP2STR(&event->ip_info.ip));
+
         retry_count = 0;
+
         xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
     }
+}
+
+static void scan_wifi_networks(void)
+{
+    ESP_LOGI(TAG, "Scanning for Wi-Fi networks...");
+
+    wifi_scan_config_t scan_config = {0};
+
+    ESP_ERROR_CHECK(esp_wifi_scan_start(&scan_config, true));
+
+    uint16_t ap_count = 0;
+
+    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&ap_count));
+
+    wifi_ap_record_t *ap_records =
+        calloc(ap_count, sizeof(wifi_ap_record_t));
+
+    if (ap_records == NULL) {
+        ESP_LOGE(TAG, "Failed to allocate memory");
+        return;
+    }
+
+    ESP_ERROR_CHECK(
+        esp_wifi_scan_get_ap_records(&ap_count, ap_records));
+
+    for (int i = 0; i < ap_count; i++) {
+        ESP_LOGI(TAG, "SSID: %s | RSSI: %d | Channel: %d | Auth: %d",
+                 ap_records[i].ssid,
+                 ap_records[i].rssi,
+                 ap_records[i].primary,
+                 ap_records[i].authmode);
+    }
+
+    free(ap_records);
 }
 
 bool wifi_init_sta(void)

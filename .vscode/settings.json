@@ -2,7 +2,7 @@
     "cmake.sourceDirectory": "/mnt/c/Users/zhaoh/Documents/GitHub/learningC/blink",
     "C_Cpp.default.compilerPath": "/usr/bin/gcc",
     "idf.flashType": "UART",
-    "idf.currentSetup": "C:\\esp\\v6.1.1\\esp-idf",
+    "idf.currentSetup": "/home/zhaoh/.espressif/v6.1.1/esp-idf",
     "idf.customExtraVars": {
         "PATH": "/home/zhaoh/.espressif/tools/cmake/4.0.3/bin:/home/zhaoh/.espressif/tools/ninja/1.12.1:/home/zhaoh/.espressif/tools/xtensa-esp-elf/esp-15.2.0_20251204/xtensa-esp-elf/bin:/home/zhaoh/.espressif/tools/xtensa-esp-elf-gdb/17.1_20260402/xtensa-esp-elf-gdb/bin:/home/zhaoh/.espressif/tools/python/v6.1.1/venv/bin:/home/zhaoh/.espressif/tools/shims/v6.1.1"
     },
