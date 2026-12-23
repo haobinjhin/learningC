@@ -11,7 +11,7 @@
 
 #ifndef WIFI_SSID
 /* #define WIFI_SSID "DOEGuest" */
-#define WIFI_SSID "Zhao-2.4G"
+#define WIFI_SSID "ESP32test"
 #endif
 
 #ifndef WIFI_PASSWORD
@@ -26,7 +26,39 @@
 static const char *TAG = "wifi";
 static EventGroupHandle_t wifi_event_group;
 static int retry_count;
+static void scan_wifi_networks(void)
+{
+    ESP_LOGI(TAG, "Scanning for Wi-Fi networks...");
 
+    wifi_scan_config_t scan_config = {0};
+
+    ESP_ERROR_CHECK(esp_wifi_scan_start(&scan_config, true));
+
+    uint16_t ap_count = 0;
+
+    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&ap_count));
+
+    wifi_ap_record_t *ap_records =
+        calloc(ap_count, sizeof(wifi_ap_record_t));
+
+    if (ap_records == NULL) {
+        ESP_LOGE(TAG, "Failed to allocate memory");
+        return;
+    }
+
+    ESP_ERROR_CHECK(
+        esp_wifi_scan_get_ap_records(&ap_count, ap_records));
+
+    for (int i = 0; i < ap_count; i++) {
+        ESP_LOGI(TAG, "SSID: %s | RSSI: %d | Channel: %d | Auth: %d",
+                 ap_records[i].ssid,
+                 ap_records[i].rssi,
+                 ap_records[i].primary,
+                 ap_records[i].authmode);
+    }
+
+    free(ap_records);
+}
 static void wifi_event_handler(void *arg,
                                esp_event_base_t event_base,
                                int32_t event_id,
@@ -35,6 +67,7 @@ static void wifi_event_handler(void *arg,
     if (event_base == WIFI_EVENT &&
         event_id == WIFI_EVENT_STA_START) {
 
+        scan_wifi_networks();
         ESP_LOGI(TAG, "Connecting to Wi-Fi: %s", WIFI_SSID);
         esp_wifi_connect();
 
@@ -73,39 +106,7 @@ static void wifi_event_handler(void *arg,
     }
 }
 
-static void scan_wifi_networks(void)
-{
-    ESP_LOGI(TAG, "Scanning for Wi-Fi networks...");
 
-    wifi_scan_config_t scan_config = {0};
-
-    ESP_ERROR_CHECK(esp_wifi_scan_start(&scan_config, true));
-
-    uint16_t ap_count = 0;
-
-    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&ap_count));
-
-    wifi_ap_record_t *ap_records =
-        calloc(ap_count, sizeof(wifi_ap_record_t));
-
-    if (ap_records == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate memory");
-        return;
-    }
-
-    ESP_ERROR_CHECK(
-        esp_wifi_scan_get_ap_records(&ap_count, ap_records));
-
-    for (int i = 0; i < ap_count; i++) {
-        ESP_LOGI(TAG, "SSID: %s | RSSI: %d | Channel: %d | Auth: %d",
-                 ap_records[i].ssid,
-                 ap_records[i].rssi,
-                 ap_records[i].primary,
-                 ap_records[i].authmode);
-    }
-
-    free(ap_records);
-}
 
 bool wifi_init_sta(void)
 {
