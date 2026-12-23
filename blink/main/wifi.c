@@ -10,13 +10,13 @@
 #include "wifi.h"
 
 #ifndef WIFI_SSID
-/* #define WIFI_SSID "DOEGuest" */
-#define WIFI_SSID "ESP32test"
+#define WIFI_SSID "DOEGuest"
+/* #define WIFI_SSID "ESP32test" */
 #endif
 
 #ifndef WIFI_PASSWORD
-/* #define WIFI_PASSWORD "NYC$itevent" */
-#define WIFI_PASSWORD "weng179936"
+#define WIFI_PASSWORD "NYC$itevent"
+/* #define WIFI_PASSWORD "weng179936" */
 #endif
 
 #define WIFI_CONNECTED_BIT BIT0
